@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Hospital Priority Circuit — Logic CAD Breadboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #12161c;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Full-screen CAD engineering grid stage */
+    #cadStage {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 100vw;
+      height: 100vh;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2vmin;
+      background-color: #12161c;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.055) 1px, transparent 1px),
+        radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 40px 40px, 40px 40px, 20px 20px;
+      background-position: center center;
+    }
+
+    /* Auto-rotate into full-screen landscape on portrait phones */
+    @media (orientation: portrait) {
+      #cadStage {
+        width: 100vh;
+        height: 100vw;
+        transform: translate(-50%, -50%) rotate(90deg);
+        transform-origin: center center;
+        padding: 1.8vmin;
+      }
+    }
+
+    #workbenchSvg {
+      width: 96%;
+      height: 94%;
+      max-width: 100%;
+      max-height: 100%;
+      display: block;
+      overflow: visible;
+    }
+
+    /* Animated subtle signal pulse for energized HIGH wires */
+    @keyframes cadSignalPulse {
+      0% { stroke-dashoffset: 32; }
+      100% { stroke-dashoffset: 0; }
+    }
+
+    .wire-high-sheen {
+      stroke-dasharray: 6 10;
+      animation: cadSignalPulse 0.85s linear infinite;
+      pointer-events: none;
+    }
+
+    .cad-interactive {
+      cursor: pointer;
+    }
+
+    .wire-group:hover .wire-core {
+      filter: drop-shadow(0 0 5px rgba(255, 255, 255, 0.85));
+    }
+
+    .pin-hitbox {
+      cursor: pointer;
+    }
+
+    .pin-hitbox:hover {
+      fill: rgba(56, 189, 248, 0.45);
+    }
+
+    /* Non-intrusive floating CAD probe tooltip */
+    #cadTooltip {
+      position: fixed;
+      z-index: 9999;
+      pointer-events: none;
+      display: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.94);
+      border: 1px solid rgba(100, 116, 139, 0.55);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+      color: #f1f5f9;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      backdrop-filter: blur(4px);
+    }
+
+    #cadTooltip .probe-high {
+      color: #4ade80;
+    }
+
+    #cadTooltip .probe-low {
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div id="cadStage">
+    <svg id="workbenchSvg" viewBox="0 0 1320 480" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Hospital Priority Circuit Breadboard CAD">
+      <defs>
+        <!-- LED Radial Glows -->
+        <radialGradient id="glowRed" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ff5252" stop-opacity="0.98" />
+          <stop offset="45%" stop-color="#e53935" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#e53935" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="glowOrange" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#ffb74d" stop-opacity="0.98" />
+          <stop offset="45%" stop-color="#fb8c00" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#fb8c00" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="glowYellow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#fff176" stop-opacity="0.98" />
+          <stop offset="45%" stop-color="#fdd835" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#fdd835" stop-opacity="0" />
+        </radialGradient>
+        <radialGradient id="glowGreen" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#69f0ae" stop-opacity="0.98" />
+          <stop offset="45%" stop-color="#22c55e" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#22c55e" stop-opacity="0" />
+        </radialGradient>
+
+        <!-- Industrial 5V Battery Casing Gradient -->
+        <linearGradient id="batteryBodyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#262c36" />
+          <stop offset="22%" stop-color="#374151" />
+          <stop offset="78%" stop-color="#1f252e" />
+          <stop offset="100%" stop-color="#14181f" />
+        </linearGradient>
+
+        <linearGradient id="batteryCapGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="#b45309" />
+          <stop offset="35%" stop-color="#f59e0b" />
+          <stop offset="80%" stop-color="#d97706" />
+          <stop offset="100%" stop-color="#92400e" />
+        </linearGradient>
+
+        <!-- Charcoal DIP IC Body Gradient -->
+        <linearGradient id="icGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stop-color="#2d333d" />
+          <stop offset="50%" stop-color="#1c2026" />
+          <stop offset="100%" stop-color="#13161b" />
+        </linearGradient>
+
+        <!-- Breadboard Drop Shadow -->
+        <filter id="cadShadow" x="-4%" y="-4%" width="108%" height="110%">
+          <feDropShadow dx="0" dy="8" stdDeviation="8" flood-color="#000000" flood-opacity="0.55" />
+        </filter>
+      </defs>
+
+      <!-- Layer 1: 5V DC Battery Pack -->
+      <g id="layerBattery"></g>
+      <!-- Layer 2: 63-Column Solderless Breadboard -->
+      <g id="layerBoard"></g>
+      <!-- Layer 3: Axial Resistors -->
+      <g id="layerResistors"></g>
+      <!-- Layer 4: Orthogonal Color-Coded Jumper Wires -->
+      <g id="layerWires"></g>
+      <!-- Layer 5: 14-Pin DIP ICs -->
+      <g id="layerICs"></g>
+      <!-- Layer 6: On-Board Power Switch, Input Switches A-D, Output LEDs -->
+      <g id="layerIO"></g>
+    </svg>
+  </div>
+
+  <!-- Floating CAD Probe Tooltip -->
+  <div id="cadTooltip"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =======================================================================
+      // 1. CIRCUIT STATE (Default: powerOn = true, A/B/C/D = 0)
+      // =======================================================================
+      const state = {
+        powerOn: true,
+        A: 0,
+        B: 0,
+        C: 0,
+        D: 0
+      };
+
+      // =======================================================================
+      // 2. BREADBOARD & WORKBENCH GEOMETRY
+      // =======================================================================
+      const SVG_NS = 'http://www.w3.org/2000/svg';
+      const COLS = 63;
+      const PITCH = 16;
+      const X_START = 236; // Column 1 center X
+
+      const Y_TOP_GND = 56;
+      const Y_TOP_VCC = 72;
+      const ROWS_TOP = { a: 120, b: 136, c: 152, d: 168, e: 184 };
+      const ROWS_BOT = { f: 248, g: 264, h: 280, i: 296, j: 312 };
+      const Y_BOT_VCC = 360;
+      const Y_BOT_GND = 376;
+
+      const xCol = (col) => X_START + (col - 1) * PITCH;
+      const yRow = (r) => {
+        if (r === 'TOP_GND') return Y_TOP_GND;
+        if (r === 'TOP_VCC') return Y_TOP_VCC;
+        if (r === 'BOT_VCC') return Y_BOT_VCC;
+        if (r === 'BOT_GND') return Y_BOT_GND;
+        return ROWS_TOP[r] !== undefined ? ROWS_TOP[r] : ROWS_BOT[r];
+      };
+
+      // Component Column Placements
+      const PWR_SW_COL = 4;
+      const PWR_LED_COL = 6;
+      const SW_COLS = { A: 9, B: 12, C: 15, D: 18 };
+      const IC_START = { IC1: 22, IC2: 33, IC3: 44 }; // 7 columns wide each
+      const LED_COLS = { Y1: 53, Y2: 56, Y3: 59, Y4: 62 };
+
+      // =======================================================================
+      // 3. EXACT HOSPITAL PRIORITY LOGIC EVALUATOR
+      // =======================================================================
+      function evaluateCircuit() {
+        if (!state.powerOn) {
+          return {
+            BAT_VCC: 1, // Battery itself always has +5V before the PWR switch
+            VCC: 0,
+            GND: 0,
+            A: 0, B: 0, C: 0, D: 0,
+            notA: 0, notB: 0, notC: 0,
+            nA_nB: 0, nA_nB_nC: 0,
+            Y1: 0, Y2: 0, Y3: 0, Y4: 0
+          };
+        }
+
+        const A = state.A;
+        const B = state.B;
+        const C = state.C;
+        const D = state.D;
+
+        const notA = A ? 0 : 1;
+        const notB = B ? 0 : 1;
+        const notC = C ? 0 : 1;
+
+        const Y1 = A;
+        const Y2 = notA && B ? 1 : 0;
+        const nA_nB = notA && notB ? 1 : 0;
+        const Y3 = nA_nB && C ? 1 : 0;
+        const nA_nB_nC = nA_nB && notC ? 1 : 0;
+        const Y4 = nA_nB_nC && D ? 1 : 0;
+
+        return {
+          BAT_VCC: 1,
+          VCC: 1,
+          GND: 0,
+          A, B, C, D,
+          notA, notB, notC,
+          nA_nB, nA_nB_nC,
+          Y1, Y2, Y3, Y4
+        };
+      }
+
+      // =======================================================================
+      // 4. SVG HELPER
+      // =======================================================================
+      function svgEl(tag, attrs = {}, parent = null) {
+        const el = document.createElementNS(SVG_NS, tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, v);
+        }
+        if (parent) parent.appendChild(el);
+        return el;
+      }
+
+      // =======================================================================
+      // 5. WIRE ROUTING DEFINITIONS (Orthogonal, Color-Coded, Non-Overlapping)
+      // =======================================================================
+      const WIRE_DEFS = [
+        // Thick Battery Leads (+5V Red -> PWR Switch input col 3, GND Black -> Top GND rail col 2)
+        {
+          id: 'bat_vcc_lead', signal: 'BAT_VCC', color: '#e53935', thick: 4.8,
+          label: 'Battery +5V Lead -> PWR Switch',
+          pts: [[118, 128], [118, 92], [176, 92], [176, yRow('c')], [xCol(3), yRow('c')], [xCol(PWR_SW_COL), yRow('c')]]
+        },
+        {
+          id: 'bat_gnd_lead', signal: 'GND', color: '#263238', thick: 4.8,
+          label: 'Battery GND Lead -> Top GND Rail',
+          pts: [[66, 128], [66, Y_TOP_GND], [xCol(2), Y_TOP_GND]]
+        },
+
+        // PWR Switch Output -> Top +5V Rail & PWR LED
+        {
+          id: 'pwr_sw_to_rail', signal: 'VCC', color: '#e53935',
+          label: 'Switched +5V -> Top +5V Rail',
+          pts: [[xCol(PWR_SW_COL), yRow('b')], [xCol(PWR_SW_COL), Y_TOP_VCC]]
+        },
+        {
+          id: 'pwr_led_feed', signal: 'VCC', color: '#e53935',
+          label: 'Switched +5V -> PWR LED',
+          pts: [[xCol(PWR_LED_COL), Y_TOP_VCC], [xCol(PWR_LED_COL), yRow('e')]]
+        },
+
+        // Top-to-Bottom Power Rail Bridges (Left side)
+        {
+          id: 'rail_vcc_bridge', signal: 'VCC', color: '#e53935',
+          label: '+5V Top-to-Bottom Rail Bridge',
+          pts: [[xCol(1), Y_TOP_VCC], [xCol(1), Y_BOT_VCC]]
+        },
+        {
+          id: 'rail_gnd_bridge', signal: 'GND', color: '#263238',
+          label: 'GND Top-to-Bottom Rail Bridge',
+          pts: [[xCol(2), Y_TOP_GND], [xCol(2), Y_BOT_GND]]
+        },
+
+        // Switch A, B, C, D +5V Feeds
+        { id: 'swA_vcc', signal: 'VCC', color: '#e53935', label: '+5V -> Switch A', pts: [[xCol(SW_COLS.A), Y_TOP_VCC], [xCol(SW_COLS.A), yRow('c')]] },
+        { id: 'swB_vcc', signal: 'VCC', color: '#e53935', label: '+5V -> Switch B', pts: [[xCol(SW_COLS.B), Y_TOP_VCC], [xCol(SW_COLS.B), yRow('c')]] },
+        { id: 'swC_vcc', signal: 'VCC', color: '#e53935', label: '+5V -> Switch C', pts: [[xCol(SW_COLS.C), Y_TOP_VCC], [xCol(SW_COLS.C), yRow('c')]] },
+        { id: 'swD_vcc', signal: 'VCC', color: '#e53935', label: '+5V -> Switch D', pts: [[xCol(SW_COLS.D), Y_TOP_VCC], [xCol(SW_COLS.D), yRow('c')]] },
+
+        // IC Power (Pin 14 -> +5V) & Ground (Pin 7 -> GND)
+        { id: 'ic1_vcc', signal: 'VCC', color: '#e53935', label: '7404 Pin 14 -> +5V', pts: [[xCol(22), yRow('d')], [xCol(22), Y_TOP_VCC]] },
+        { id: 'ic1_gnd', signal: 'GND', color: '#263238', label: '7404 Pin 7 -> GND', pts: [[xCol(28), yRow('g')], [xCol(28), Y_BOT_GND]] },
+
+        { id: 'ic2_vcc', signal: 'VCC', color: '#e53935', label: '7408 #1 Pin 14 -> +5V', pts: [[xCol(33), yRow('d')], [xCol(33), Y_TOP_VCC]] },
+        { id: 'ic2_gnd', signal: 'GND', color: '#263238', label: '7408 #1 Pin 7 -> GND', pts: [[xCol(39), yRow('g')], [xCol(39), Y_BOT_GND]] },
+
+        { id: 'ic3_vcc', signal: 'VCC', color: '#e53935', label: '7408 #2 Pin 14 -> +5V', pts: [[xCol(44), yRow('d')], [xCol(44), Y_TOP_VCC]] },
+        { id: 'ic3_gnd', signal: 'GND', color: '#263238', label: '7408 #2 Pin 7 -> GND', pts: [[xCol(50), yRow('g')], [xCol(50), Y_BOT_GND]] },
+
+        // Signal A & Ā (Orange #fb8c00)
+        { id: 'sig_A_ic1p1', signal: 'A', color: '#fb8c00', label: 'A (Switch A -> 7404 Pin 1)', pts: [[xCol(9), yRow('g')], [xCol(22), yRow('g')]] },
+        { id: 'sig_nA_ic2p1', signal: 'notA', color: '#fb8c00', label: 'Ā (7404 Pin 2 -> 7408 #1 Pin 1)', pts: [[xCol(23), yRow('h')], [xCol(33), yRow('h')]] },
+        { id: 'sig_nA_ic2p4', signal: 'notA', color: '#fb8c00', label: 'Ā (7408 #1 Pin 1 -> Pin 4)', pts: [[xCol(33), yRow('i')], [xCol(36), yRow('i')]] },
+
+        // Signal B & B̄ (Royal Blue #1e88e5)
+        { id: 'sig_B_ic1p3', signal: 'B', color: '#1e88e5', label: 'B (Switch B -> 7404 Pin 3)', pts: [[xCol(12), yRow('h')], [xCol(24), yRow('h')]] },
+        { id: 'sig_B_ic2p2', signal: 'B', color: '#1e88e5', label: 'B (7404 Pin 3 -> 7408 #1 Pin 2)', pts: [[xCol(24), yRow('j')], [xCol(34), yRow('j')]] },
+        { id: 'sig_nB_ic2p5', signal: 'notB', color: '#1e88e5', label: 'B̄ (7404 Pin 4 -> 7408 #1 Pin 5)', pts: [[xCol(25), yRow('i')], [xCol(25), 322], [xCol(37), 322], [xCol(37), yRow('i')]] },
+
+        // Signal C & C̄ (Lime/Green #43a047)
+        { id: 'sig_C_ic1p5', signal: 'C', color: '#43a047', label: 'C (Switch C -> 7404 Pin 5)', pts: [[xCol(15), yRow('i')], [xCol(26), yRow('i')]] },
+        { id: 'sig_C_ic2p10', signal: 'C', color: '#43a047', label: 'C (Switch C -> 7408 #1 Pin 10)', pts: [[xCol(15), yRow('g')], [xCol(20), yRow('g')], [xCol(20), yRow('c')], [xCol(37), yRow('c')], [xCol(37), yRow('d')]] },
+        { id: 'sig_nC_ic2p13', signal: 'notC', color: '#43a047', label: 'C̄ (7404 Pin 6 -> 7408 #1 Pin 13)', pts: [[xCol(27), yRow('g')], [xCol(30), yRow('g')], [xCol(30), yRow('d')], [xCol(34), yRow('d')]] },
+
+        // Signal D (Teal/Cyan #00acc1)
+        { id: 'sig_D_ic3p2', signal: 'D', color: '#00acc1', label: 'D (Switch D -> 7408 #2 Pin 2)', pts: [[xCol(18), yRow('j')], [xCol(18), 334], [xCol(45), 334], [xCol(45), yRow('j')]] },
+
+        // Internal AND Intermediate Nodes (Purple #8e24aa)
+        { id: 'sig_nAnB_ic2p9', signal: 'nA_nB', color: '#8e24aa', label: 'Ā·B̄ (7408 #1 Pin 6 -> Pin 9)', pts: [[xCol(38), yRow('g')], [xCol(41), yRow('g')], [xCol(41), yRow('d')], [xCol(38), yRow('d')]] },
+        { id: 'sig_nAnB_ic2p12', signal: 'nA_nB', color: '#8e24aa', label: 'Ā·B̄ (7408 #1 Pin 9 -> Pin 12)', pts: [[xCol(38), yRow('b')], [xCol(35), yRow('b')], [xCol(35), yRow('d')]] },
+        { id: 'sig_nAnBnC_ic3p1', signal: 'nA_nB_nC', color: '#8e24aa', label: 'Ā·B̄·C̄ (7408 #1 Pin 11 -> 7408 #2 Pin 1)', pts: [[xCol(36), yRow('a')], [xCol(42), yRow('a')], [xCol(42), yRow('h')], [xCol(44), yRow('h')]] },
+
+        // Output Lines Y1, Y2, Y3, Y4 (Coral/Pink #f06292)
+        { id: 'out_Y1', signal: 'Y1', color: '#f06292', label: 'Y1 = A (Priority 1 -> Red LED)', pts: [[xCol(9), yRow('f')], [xCol(9), yRow('a')], [xCol(9), 94], [xCol(LED_COLS.Y1), 94], [xCol(LED_COLS.Y1), yRow('e')]] },
+        { id: 'out_Y2', signal: 'Y2', color: '#f06292', label: 'Y2 = Ā·B (Priority 2 -> Orange LED)', pts: [[xCol(35), yRow('h')], [xCol(35), 346], [xCol(LED_COLS.Y2), 346], [xCol(LED_COLS.Y2), yRow('g')]] },
+        { id: 'out_Y3', signal: 'Y3', color: '#f06292', label: 'Y3 = Ā·B̄·C (Priority 3 -> Yellow LED)', pts: [[xCol(39), yRow('d')], [xCol(39), 106], [xCol(LED_COLS.Y3), 106], [xCol(LED_COLS.Y3), yRow('e')]] },
+        { id: 'out_Y4', signal: 'Y4', color: '#f06292', label: 'Y4 = Ā·B̄·C̄·D (Priority 4 -> Green LED)', pts: [[xCol(46), yRow('h')], [xCol(LED_COLS.Y4), yRow('h')]] }
+      ];
+
+      // =======================================================================
+      // 6. BUILD 5V DC BATTERY PACK
+      // =======================================================================
+      function buildBattery() {
+        const g = document.getElementById('layerBattery');
+        g.innerHTML = '';
+
+        // Shadow & outer body
+        svgEl('rect', {
+          x: 34, y: 142, width: 116, height: 220, rx: 12,
+          fill: 'url(#batteryBodyGrad)', stroke: '#475569', 'stroke-width': 2,
+          filter: 'url(#cadShadow)'
+        }, g);
+
+        // Top metallic amber cap band
+        svgEl('path', {
+          d: 'M 34 154 Q 34 142 46 142 L 138 142 Q 150 142 150 154 L 150 184 L 34 184 Z',
+          fill: 'url(#batteryCapGrad)'
+        }, g);
+
+        // Embossed Terminals (- Black Left, + Red Right)
+        // Negative (-) Terminal
+        svgEl('rect', { x: 54, y: 124, width: 24, height: 18, rx: 4, fill: '#1e293b', stroke: '#64748b', 'stroke-width': 1.5 }, g);
+        svgEl('circle', { cx: 66, cy: 133, r: 4.5, fill: '#94a3b8' }, g);
+        svgEl('text', { x: 66, y: 171, fill: '#0f172a', 'font-size': 18, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, g).textContent = '−';
+
+        // Positive (+) Terminal
+        svgEl('rect', { x: 106, y: 124, width: 24, height: 18, rx: 4, fill: '#dc2626', stroke: '#f87171', 'stroke-width': 1.5 }, g);
+        svgEl('circle', { cx: 118, cy: 133, r: 4.5, fill: '#fecaca' }, g);
+        svgEl('text', { x: 118, y: 171, fill: '#0f172a', 'font-size': 18, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, g).textContent = '+';
+
+        // Battery Label Silkscreen
+        svgEl('text', {
+          x: 92, y: 222, fill: '#f8fafc', 'font-size': 19, 'font-weight': 800,
+          'text-anchor': 'middle', 'font-family': 'JetBrains Mono'
+        }, g).textContent = '5V DC';
+        svgEl('text', {
+          x: 92, y: 240, fill: '#94a3b8', 'font-size': 9, 'font-weight': 700,
+          'text-anchor': 'middle', 'letter-spacing': '1.2'
+        }, g).textContent = 'REGULATED PACK';
+
+        // Built-in Voltage Readout Screen
+        svgEl('rect', {
+          x: 50, y: 260, width: 84, height: 42, rx: 6,
+          fill: '#0b0f17', stroke: '#334155', 'stroke-width': 1.5
+        }, g);
+
+        // Status LED inside readout
+        svgEl('circle', {
+          id: 'batStatusDot',
+          cx: 64, cy: 281, r: 4.5, fill: '#22c55e'
+        }, g);
+
+        // Voltage text (5.0V / 0.0V)
+        const vTxt = svgEl('text', {
+          id: 'batVoltText',
+          x: 100, y: 286, fill: '#4ade80', 'font-size': 15, 'font-weight': 700,
+          'text-anchor': 'middle', 'font-family': 'JetBrains Mono'
+        }, g);
+        vTxt.textContent = '5.0V';
+
+        // Decorative industrial grip ribs at bottom
+        for (let i = 0; i < 3; i++) {
+          svgEl('rect', {
+            x: 52, y: 320 + i * 10, width: 80, height: 4, rx: 2,
+            fill: '#111827', opacity: 0.7
+          }, g);
+        }
+      }
+
+      // =======================================================================
+      // 7. BUILD 63-COLUMN SOLDERLESS BREADBOARD
+      // =======================================================================
+      function buildBreadboard() {
+        const g = document.getElementById('layerBoard');
+        g.innerHTML = '';
+
+        // Outer ivory breadboard body
+        svgEl('rect', {
+          x: 190, y: 24, width: 1086, height: 424, rx: 14,
+          fill: '#f3f1eb', stroke: '#cbd5e1', 'stroke-width': 2,
+          filter: 'url(#cadShadow)'
+        }, g);
+
+        // Subtle inner molded bevel
+        svgEl('rect', {
+          x: 198, y: 32, width: 1070, height: 408, rx: 10,
+          fill: 'none', stroke: '#e2ddd0', 'stroke-width': 1.5
+        }, g);
+
+        // Top Power Rail Lines
+        svgEl('line', { x1: 226, y1: 45, x2: 1240, y2: 45, stroke: '#2563eb', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, g);
+        svgEl('text', { x: 210, y: 60, fill: '#2563eb', 'font-size': 14, 'font-weight': 800, 'font-family': 'JetBrains Mono' }, g).textContent = '−';
+        svgEl('line', { x1: 226, y1: 83, x2: 1240, y2: 83, stroke: '#e53935', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, g);
+        svgEl('text', { x: 210, y: 76, fill: '#e53935', 'font-size': 14, 'font-weight': 800, 'font-family': 'JetBrains Mono' }, g).textContent = '+';
+
+        // Bottom Power Rail Lines
+        svgEl('line', { x1: 226, y1: 349, x2: 1240, y2: 349, stroke: '#e53935', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, g);
+        svgEl('text', { x: 210, y: 364, fill: '#e53935', 'font-size': 14, 'font-weight': 800, 'font-family': 'JetBrains Mono' }, g).textContent = '+';
+        svgEl('line', { x1: 226, y1: 387, x2: 1240, y2: 387, stroke: '#2563eb', 'stroke-width': 2.5, 'stroke-linecap': 'round' }, g);
+        svgEl('text', { x: 210, y: 380, fill: '#2563eb', 'font-size': 14, 'font-weight': 800, 'font-family': 'JetBrains Mono' }, g).textContent = '−';
+
+        // Center DIP Ravine
+        svgEl('rect', {
+          x: 226, y: 204, width: 1014, height: 24, rx: 4,
+          fill: '#e3dfd3', stroke: '#d1cbbd', 'stroke-width': 1
+        }, g);
+
+        // Row Letters (a-e, f-j)
+        const allRows = [...Object.entries(ROWS_TOP), ...Object.entries(ROWS_BOT)];
+        allRows.forEach(([letter, y]) => {
+          svgEl('text', { x: 214, y: y + 3.5, fill: '#64748b', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, g).textContent = letter;
+          svgEl('text', { x: 1252, y: y + 3.5, fill: '#64748b', 'font-size': 9.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, g).textContent = letter;
+        });
+
+        // Column Numbers
+        for (let c = 1; c <= COLS; c++) {
+          if (c === 1 || c % 5 === 0) {
+            const cx = xCol(c);
+            svgEl('text', { x: cx, y: 106, fill: '#94a3b8', 'font-size': 8.5, 'font-weight': 600, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, g).textContent = c;
+            svgEl('text', { x: cx, y: 334, fill: '#94a3b8', 'font-size': 8.5, 'font-weight': 600, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, g).textContent = c;
+          }
+        }
+
+        // Recessed Pin Holes
+        for (let c = 1; c <= COLS; c++) {
+          const cx = xCol(c);
+          // Power rail 5-hole grouped sockets (skip every 6th column on rails except col 1,2,4,6,9,12,15,18,22,28,33,39,44,50,53,56,59,62)
+          [Y_TOP_GND, Y_TOP_VCC, Y_BOT_VCC, Y_BOT_GND].forEach((ry) => {
+            svgEl('rect', {
+              x: cx - 2.6, y: ry - 2.6, width: 5.2, height: 5.2, rx: 1,
+              fill: '#2b3440', stroke: '#cbd5e1', 'stroke-width': 0.5
+            }, g);
+          });
+          // Main grid sockets
+          allRows.forEach(([, ry]) => {
+            svgEl('rect', {
+              x: cx - 2.6, y: ry - 2.6, width: 5.2, height: 5.2, rx: 1,
+              fill: '#2b3440', stroke: '#cbd5e1', 'stroke-width': 0.5
+            }, g);
+          });
+        }
+      }
+
+      // =======================================================================
+      // 8. BUILD AXIAL RESISTORS
+      // =======================================================================
+      function buildResistors() {
+        const g = document.getElementById('layerResistors');
+        g.innerHTML = '';
+
+        function drawAxialResistor(col, y1, y2, bands, label) {
+          const cx = xCol(col);
+          const rg = svgEl('g', { class: 'cad-interactive' }, g);
+          svgEl('line', { x1: cx, y1, x2: cx, y2, stroke: '#94a3b8', 'stroke-width': 2 }, rg);
+          const mid = (y1 + y2) / 2;
+          svgEl('rect', {
+            x: cx - 4.5, y: mid - 12, width: 9, height: 24, rx: 3.5,
+            fill: '#e6c594', stroke: '#a87e4b', 'stroke-width': 1
+          }, rg);
+          bands.forEach((color, idx) => {
+            svgEl('rect', { x: cx - 4.2, y: mid - 8 + idx * 5, width: 8.4, height: 2.5, fill: color }, rg);
+          });
+          attachProbe(rg, () => ({ text: label, isHigh: false }));
+        }
+
+        // 220Ω resistor for PWR LED
+        drawAxialResistor(PWR_LED_COL, yRow('j'), Y_BOT_GND, ['#e53935', '#e53935', '#78350f', '#eab308'], '220Ω Resistor (PWR LED)');
+
+        // 10kΩ pull-down resistors for Switches A-D
+        ['A', 'B', 'C', 'D'].forEach((k) => {
+          drawAxialResistor(SW_COLS[k], yRow('j'), Y_BOT_GND, ['#78350f', '#000000', '#fb8c00', '#eab308'], `10kΩ Pull-Down (Switch ${k})`);
+        });
+
+        // 220Ω current-limiting resistors for Output LEDs Y1-Y4
+        ['Y1', 'Y2', 'Y3', 'Y4'].forEach((k) => {
+          drawAxialResistor(LED_COLS[k], yRow('j'), Y_BOT_GND, ['#e53935', '#e53935', '#78350f', '#eab308'], `220Ω Resistor (LED ${k})`);
+        });
+      }
+
+      // =======================================================================
+      // 9. BUILD ORTHOGONAL JUMPER WIRES
+      // =======================================================================
+      function buildWires() {
+        const g = document.getElementById('layerWires');
+        g.innerHTML = '';
+
+        WIRE_DEFS.forEach((w) => {
+          const ptsStr = w.pts.map((p) => `${p[0]},${p[1]}`).join(' ');
+          const wg = svgEl('g', { class: 'cad-interactive wire-group' }, g);
+          const width = w.thick || 3.4;
+
+          // Drop shadow for 3D CAD wire depth
+          svgEl('polyline', {
+            points: ptsStr, fill: 'none', stroke: '#000000',
+            'stroke-width': width + 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0.24
+          }, wg);
+
+          // Main insulated wire
+          svgEl('polyline', {
+            id: `wire_core_${w.id}`,
+            class: 'wire-core',
+            points: ptsStr, fill: 'none', stroke: w.color,
+            'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+          }, wg);
+
+          // Subtle HIGH signal sheen overlay
+          svgEl('polyline', {
+            id: `wire_sheen_${w.id}`,
+            class: 'wire-high-sheen',
+            points: ptsStr, fill: 'none', stroke: '#ffffff',
+            'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0
+          }, wg);
+
+          // Seated pin tips
+          const start = w.pts[0];
+          const end = w.pts[w.pts.length - 1];
+          [start, end].forEach(([px, py]) => {
+            svgEl('circle', { cx: px, cy: py, r: 2.6, fill: w.color, stroke: '#0f172a', 'stroke-width': 0.8 }, wg);
+          });
+
+          attachProbe(wg, () => {
+            const vals = evaluateCircuit();
+            const high = (w.signal === 'BAT_VCC' ? 1 : (state.powerOn ? vals[w.signal] : 0)) === 1;
+            const vStr = high ? '5.0V HIGH' : '0.0V LOW';
+            return { text: `${w.label} • ${vStr}`, isHigh: high };
+          });
+        });
+      }
+
+      // =======================================================================
+      // 10. BUILD 3 REALISTIC 14-PIN DIP ICS
+      // =======================================================================
+      const IC_PIN_MAP = {
+        IC1: {
+          1: ['A', 'A'], 2: ['Ā', 'notA'], 3: ['B', 'B'], 4: ['B̄', 'notB'],
+          5: ['C', 'C'], 6: ['C̄', 'notC'], 7: ['GND', 'GND'],
+          8: ['NC', 'GND'], 9: ['NC', 'GND'], 10: ['NC', 'GND'], 11: ['NC', 'GND'],
+          12: ['NC', 'GND'], 13: ['NC', 'GND'], 14: ['VCC', 'VCC']
+        },
+        IC2: {
+          1: ['Ā', 'notA'], 2: ['B', 'B'], 3: ['Y2 = Ā·B', 'Y2'],
+          4: ['Ā', 'notA'], 5: ['B̄', 'notB'], 6: ['Ā·B̄', 'nA_nB'], 7: ['GND', 'GND'],
+          8: ['Y3 = Ā·B̄·C', 'Y3'], 9: ['Ā·B̄', 'nA_nB'], 10: ['C', 'C'],
+          11: ['Ā·B̄·C̄', 'nA_nB_nC'], 12: ['Ā·B̄', 'nA_nB'], 13: ['C̄', 'notC'], 14: ['VCC', 'VCC']
+        },
+        IC3: {
+          1: ['Ā·B̄·C̄', 'nA_nB_nC'], 2: ['D', 'D'], 3: ['Y4 = Ā·B̄·C̄·D', 'Y4'],
+          4: ['NC', 'GND'], 5: ['NC', 'GND'], 6: ['NC', 'GND'], 7: ['GND', 'GND'],
+          8: ['NC', 'GND'], 9: ['NC', 'GND'], 10: ['NC', 'GND'], 11: ['NC', 'GND'],
+          12: ['NC', 'GND'], 13: ['NC', 'GND'], 14: ['VCC', 'VCC']
+        }
+      };
+
+      function buildICs() {
+        const g = document.getElementById('layerICs');
+        g.innerHTML = '';
+
+        const ics = [
+          { key: 'IC1', label: '7404', sub: 'HEX NOT', startCol: IC_START.IC1 },
+          { key: 'IC2', label: '7408', sub: 'QUAD AND #1', startCol: IC_START.IC2 },
+          { key: 'IC3', label: '7408', sub: 'QUAD AND #2', startCol: IC_START.IC3 }
+        ];
+
+        ics.forEach((ic) => {
+          const xLeft = xCol(ic.startCol) - 7;
+          const width = 6 * PITCH + 14;
+          const yTop = yRow('e') + 5;
+          const height = (yRow('f') - 5) - yTop;
+          const ig = svgEl('g', {}, g);
+
+          // Silver bent DIP pins
+          for (let i = 0; i < 7; i++) {
+            const px = xCol(ic.startCol + i);
+            const topPin = 14 - i;
+            const botPin = 1 + i;
+
+            svgEl('rect', { x: px - 3, y: yRow('e') - 4, width: 6, height: 11, rx: 1, fill: '#cbd5e1', stroke: '#64748b', 'stroke-width': 0.8 }, ig);
+            svgEl('rect', { x: px - 3, y: yRow('f') - 7, width: 6, height: 11, rx: 1, fill: '#cbd5e1', stroke: '#64748b', 'stroke-width': 0.8 }, ig);
+
+            // Pin hover hitboxes
+            const topHit = svgEl('rect', { x: px - 6, y: yRow('e') - 6, width: 12, height: 16, rx: 2, fill: 'transparent', class: 'pin-hitbox' }, ig);
+            attachProbe(topHit, () => formatPinProbe(ic.key, ic.label, topPin));
+
+            const botHit = svgEl('rect', { x: px - 6, y: yRow('f') - 8, width: 12, height: 16, rx: 2, fill: 'transparent', class: 'pin-hitbox' }, ig);
+            attachProbe(botHit, () => formatPinProbe(ic.key, ic.label, botPin));
+          }
+
+          // Matte Charcoal IC Body
+          svgEl('rect', {
+            x: xLeft, y: yTop, width, height, rx: 4,
+            fill: 'url(#icGrad)', stroke: '#0b0f17', 'stroke-width': 1.5
+          }, ig);
+
+          // Left-side DIP Notch
+          svgEl('path', {
+            d: `M ${xLeft} ${yTop + height / 2 - 7} A 7 7 0 0 1 ${xLeft} ${yTop + height / 2 + 7}`,
+            fill: '#0b0f17', stroke: '#475569', 'stroke-width': 1
+          }, ig);
+
+          // Laser-etched markings
+          svgEl('text', {
+            x: xLeft + width / 2 + 2, y: yTop + height / 2 - 2,
+            fill: '#e2e8f0', 'font-size': 11.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono'
+          }, ig).textContent = ic.label;
+          svgEl('text', {
+            x: xLeft + width / 2 + 2, y: yTop + height / 2 + 10,
+            fill: '#94a3b8', 'font-size': 7.5, 'font-weight': 600, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono'
+          }, ig).textContent = ic.sub;
+        });
+      }
+
+      function formatPinProbe(icKey, icLabel, pinNum) {
+        const [name, sig] = IC_PIN_MAP[icKey][pinNum];
+        const vals = evaluateCircuit();
+        const high = state.powerOn && vals[sig] === 1;
+        return {
+          text: `${icLabel} Pin ${pinNum} (${name}) • ${high ? '5.0V HIGH' : '0.0V LOW'}`,
+          isHigh: high
+        };
+      }
+
+      // =======================================================================
+      // 11. BUILD ON-BOARD POWER SWITCH, PWR LED, INPUT SWITCHES A-D, LEDS Y1-Y4
+      // =======================================================================
+      function buildIO() {
+        const g = document.getElementById('layerIO');
+        g.innerHTML = '';
+
+        // --- A) ON-BOARD MASTER POWER SWITCH (Col 4) ---
+        const pwrX = xCol(PWR_SW_COL);
+        const pwrG = svgEl('g', { class: 'cad-interactive' }, g);
+
+        // Generous invisible touch hitbox for mobile
+        svgEl('rect', { x: pwrX - 18, y: yRow('d') - 14, width: 36, height: 112, fill: 'transparent' }, pwrG);
+
+        // Housing
+        svgEl('rect', {
+          x: pwrX - 13, y: yRow('d') - 6, width: 26, height: 94, rx: 6,
+          fill: '#1e293b', stroke: '#ef4444', 'stroke-width': 1.8
+        }, pwrG);
+
+        // Track
+        svgEl('rect', { x: pwrX - 6, y: yRow('d') + 14, width: 12, height: 38, rx: 3, fill: '#0b0f17' }, pwrG);
+
+        // Sliding rocker knob
+        svgEl('rect', {
+          id: 'pwr_knob',
+          x: pwrX - 8, y: yRow('d') + 15, width: 16, height: 18, rx: 3,
+          fill: '#22c55e', stroke: '#ffffff', 'stroke-width': 1
+        }, pwrG);
+
+        // Silkscreen ON / OFF & PWR
+        svgEl('text', { x: pwrX, y: yRow('d') + 8, fill: '#4ade80', 'font-size': 7.5, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, pwrG).textContent = 'ON';
+        svgEl('text', { x: pwrX, y: yRow('f') + 6, fill: '#94a3b8', 'font-size': 7.5, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, pwrG).textContent = 'OFF';
+        svgEl('text', { x: pwrX, y: yRow('b') - 4, fill: '#dc2626', 'font-size': 10.5, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, pwrG).textContent = 'PWR';
+
+        pwrG.addEventListener('click', () => {
+          state.powerOn = !state.powerOn;
+          updateAll();
+        });
+        attachProbe(pwrG, () => ({
+          text: `Master Power Switch • ${state.powerOn ? 'ON (5.0V)' : 'OFF (0.0V)'}`,
+          isHigh: state.powerOn
+        }));
+
+        // --- B) SMALL GREEN PWR INDICATOR LED (Col 6) ---
+        const pLedX = xCol(PWR_LED_COL);
+        const pLedY = 216;
+        const pLedG = svgEl('g', { class: 'cad-interactive' }, g);
+        svgEl('line', { x1: pLedX - 2.5, y1: yRow('e'), x2: pLedX - 2.5, y2: pLedY, stroke: '#94a3b8', 'stroke-width': 1.8 }, pLedG);
+        svgEl('line', { x1: pLedX + 2.5, y1: pLedY, x2: pLedX + 2.5, y2: yRow('j'), stroke: '#94a3b8', 'stroke-width': 1.8 }, pLedG);
+        svgEl('circle', { id: 'pwr_led_glow', cx: pLedX, cy: pLedY, r: 20, fill: 'url(#glowGreen)', opacity: 1 }, pLedG);
+        svgEl('circle', { cx: pLedX, cy: pLedY, r: 9.5, fill: '#1e293b', stroke: '#475569', 'stroke-width': 1.2 }, pLedG);
+        svgEl('circle', { id: 'pwr_led_dome', cx: pLedX, cy: pLedY, r: 7.5, fill: '#22c55e' }, pLedG);
+        svgEl('circle', { cx: pLedX - 2.2, cy: pLedY - 2.2, r: 2.2, fill: '#ffffff', opacity: 0.5 }, pLedG);
+        svgEl('text', { x: pLedX, y: yRow('d') - 6, fill: '#15803d', 'font-size': 8, 'font-weight': 800, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, pLedG).textContent = '5V';
+
+        // --- C) 4 PHYSICAL INPUT SLIDE SWITCHES (A, B, C, D) ---
+        const swList = [
+          { key: 'A', color: '#fb8c00' },
+          { key: 'B', color: '#1e88e5' },
+          { key: 'C', color: '#43a047' },
+          { key: 'D', color: '#00acc1' }
+        ];
+
+        swList.forEach((sw) => {
+          const cx = xCol(SW_COLS[sw.key]);
+          const sg = svgEl('g', { class: 'cad-interactive' }, g);
+
+          // Generous touch hitbox
+          svgEl('rect', { x: cx - 17, y: yRow('d') - 12, width: 34, height: 110, fill: 'transparent' }, sg);
+
+          // Switch housing
+          svgEl('rect', {
+            x: cx - 11.5, y: yRow('d') - 4, width: 23, height: 90, rx: 5,
+            fill: '#1e293b', stroke: '#475569', 'stroke-width': 1.5
+          }, sg);
+
+          // Silkscreen 1 / 0
+          svgEl('text', { x: cx, y: yRow('d') + 8, fill: '#cbd5e1', 'font-size': 7.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, sg).textContent = '1';
+          svgEl('text', { x: cx, y: yRow('f') + 3, fill: '#64748b', 'font-size': 7.5, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono' }, sg).textContent = '0';
+
+          // Track
+          svgEl('rect', { x: cx - 5, y: yRow('d') + 13, width: 10, height: 34, rx: 3, fill: '#0b0f17' }, sg);
+
+          // Sliding knob
+          svgEl('rect', {
+            id: `sw_knob_${sw.key}`,
+            x: cx - 7, y: yRow('d') + 30, width: 14, height: 16, rx: 3,
+            fill: '#94a3b8', stroke: '#f8fafc', 'stroke-width': 1
+          }, sg);
+
+          // Red/Green State Dot
+          svgEl('circle', {
+            id: `sw_dot_${sw.key}`,
+            cx, cy: yRow('f') + 14, r: 3.5, fill: '#ef4444'
+          }, sg);
+
+          // Top Label A, B, C, D
+          svgEl('text', {
+            x: cx, y: yRow('b') - 4, fill: sw.color, 'font-size': 12.5, 'font-weight': 800,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono'
+          }, sg).textContent = sw.key;
+
+          sg.addEventListener('click', () => {
+            state[sw.key] = state[sw.key] ? 0 : 1;
+            updateAll();
+          });
+          attachProbe(sg, () => {
+            const active = state.powerOn && state[sw.key] === 1;
+            return {
+              text: `Switch ${sw.key} • ${state[sw.key] ? 'HIGH (1)' : 'LOW (0)'}${!state.powerOn ? ' [PWR OFF]' : ''}`,
+              isHigh: active
+            };
+          });
+        });
+
+        // --- D) 4 REALISTIC 5mm OUTPUT LEDs (Y1 Red, Y2 Orange, Y3 Yellow, Y4 Green) ---
+        const leds = [
+          { key: 'Y1', col: LED_COLS.Y1, on: '#ef4444', off: '#7f1d1d', glow: 'url(#glowRed)' },
+          { key: 'Y2', col: LED_COLS.Y2, on: '#fb8c00', off: '#7c2d12', glow: 'url(#glowOrange)' },
+          { key: 'Y3', col: LED_COLS.Y3, on: '#facc15', off: '#713f12', glow: 'url(#glowYellow)' },
+          { key: 'Y4', col: LED_COLS.Y4, on: '#22c55e', off: '#14532d', glow: 'url(#glowGreen)' }
+        ];
+
+        leds.forEach((led) => {
+          const cx = xCol(led.col);
+          const cy = 216;
+          const lg = svgEl('g', { class: 'cad-interactive' }, g);
+
+          // Metallic leads
+          svgEl('line', { x1: cx - 3, y1: yRow('e'), x2: cx - 3, y2: cy, stroke: '#94a3b8', 'stroke-width': 2 }, lg);
+          svgEl('line', { x1: cx + 3, y1: cy, x2: cx + 3, y2: yRow('j'), stroke: '#94a3b8', 'stroke-width': 2 }, lg);
+
+          // Glow halo
+          svgEl('circle', { id: `led_glow_${led.key}`, cx, cy, r: 28, fill: led.glow, opacity: 0 }, lg);
+
+          // 5mm LED rim & dome
+          svgEl('circle', { cx, cy, r: 12.5, fill: '#1e293b', stroke: '#475569', 'stroke-width': 1.5 }, lg);
+          svgEl('circle', { id: `led_dome_${led.key}`, cx, cy, r: 10, fill: led.off }, lg);
+          svgEl('circle', { cx: cx - 3.2, cy: cy - 3.2, r: 3, fill: '#ffffff', opacity: 0.45 }, lg);
+
+          // Label Y1..Y4
+          svgEl('text', {
+            x: cx, y: yRow('d') - 6, fill: '#1e293b', 'font-size': 11.5, 'font-weight': 800,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono'
+          }, lg).textContent = led.key;
+
+          attachProbe(lg, () => {
+            const vals = evaluateCircuit();
+            const lit = vals[led.key] === 1;
+            return { text: `Output LED ${led.key} • ${lit ? 'ON (5.0V HIGH)' : 'OFF (0.0V LOW)'}`, isHigh: lit };
+          });
+        });
+      }
+
+      // =======================================================================
+      // 12. NON-INTRUSIVE CAD PROBE TOOLTIP
+      // =======================================================================
+      const tooltipEl = document.getElementById('cadTooltip');
+
+      function attachProbe(el, getInfo) {
+        el.addEventListener('mouseenter', (e) => {
+          const { text, isHigh } = getInfo();
+          tooltipEl.innerHTML = `<span class="${isHigh ? 'probe-high' : 'probe-low'}">●</span> ${text}`;
+          tooltipEl.style.display = 'block';
+          positionTooltip(e);
+        });
+        el.addEventListener('mousemove', positionTooltip);
+        el.addEventListener('mouseleave', () => {
+          tooltipEl.style.display = 'none';
+        });
+      }
+
+      function positionTooltip(e) {
+        const pad = 14;
+        let x = e.clientX + pad;
+        let y = e.clientY + pad;
+        const rect = tooltipEl.getBoundingClientRect();
+        if (x + rect.width > window.innerWidth - 8) x = e.clientX - rect.width - pad;
+        if (y + rect.height > window.innerHeight - 8) y = e.clientY - rect.height - pad;
+        tooltipEl.style.left = `${x}px`;
+        tooltipEl.style.top = `${y}px`;
+      }
+
+      // =======================================================================
+      // 13. LIVE VISUAL UPDATE LOOP
+      // =======================================================================
+      function updateAll() {
+        const vals = evaluateCircuit();
+
+        // 1. Update Battery Voltage Readout
+        const batDot = document.getElementById('batStatusDot');
+        const batVolt = document.getElementById('batVoltText');
+        if (state.powerOn) {
+          batDot.setAttribute('fill', '#22c55e');
+          batVolt.setAttribute('fill', '#4ade80');
+          batVolt.textContent = '5.0V';
+        } else {
+          batDot.setAttribute('fill', '#475569');
+          batVolt.setAttribute('fill', '#64748b');
+          batVolt.textContent = '0.0V';
+        }
+
+        // 2. Update On-Board Power Switch & PWR LED
+        const pwrKnob = document.getElementById('pwr_knob');
+        pwrKnob.setAttribute('y', state.powerOn ? yRow('d') + 15 : yRow('d') + 33);
+        pwrKnob.setAttribute('fill', state.powerOn ? '#22c55e' : '#ef4444');
+
+        document.getElementById('pwr_led_dome').setAttribute('fill', state.powerOn ? '#22c55e' : '#14532d');
+        document.getElementById('pwr_led_glow').setAttribute('opacity', state.powerOn ? '1' : '0');
+
+        // 3. Update Input Switches A-D
+        ['A', 'B', 'C', 'D'].forEach((k) => {
+          const isOn = state[k] === 1;
+          const knob = document.getElementById(`sw_knob_${k}`);
+          const dot = document.getElementById(`sw_dot_${k}`);
+          knob.setAttribute('y', isOn ? yRow('d') + 14 : yRow('d') + 30);
+          knob.setAttribute('fill', isOn ? '#38bdf8' : '#94a3b8');
+          dot.setAttribute('fill', isOn ? '#22c55e' : '#ef4444');
+        });
+
+        // 4. Update Output LEDs Y1-Y4
+        const ledMap = {
+          Y1: { on: '#ef4444', off: '#7f1d1d' },
+          Y2: { on: '#fb8c00', off: '#7c2d12' },
+          Y3: { on: '#facc15', off: '#713f12' },
+          Y4: { on: '#22c55e', off: '#14532d' }
+        };
+        ['Y1', 'Y2', 'Y3', 'Y4'].forEach((k) => {
+          const lit = vals[k] === 1;
+          document.getElementById(`led_dome_${k}`).setAttribute('fill', lit ? ledMap[k].on : ledMap[k].off);
+          document.getElementById(`led_glow_${k}`).setAttribute('opacity', lit ? '1' : '0');
+        });
+
+        // 5. Update Wires (Subtle HIGH sheen when energized)
+        WIRE_DEFS.forEach((w) => {
+          const core = document.getElementById(`wire_core_${w.id}`);
+          const sheen = document.getElementById(`wire_sheen_${w.id}`);
+          const isHigh = (w.signal === 'BAT_VCC' ? state.powerOn : (state.powerOn && vals[w.signal] === 1));
+          core.setAttribute('opacity', state.powerOn ? (isHigh ? '1' : '0.78') : '0.55');
+          sheen.setAttribute('opacity', isHigh ? '0.65' : '0');
+        });
+      }
+
+      // Initialize Workbench
+      buildBattery();
+      buildBreadboard();
+      buildResistors();
+      buildWires();
+      buildICs();
+      buildIO();
+      updateAll();
+    })();
+  </script>
+</body>
+</html>
